@@ -1,0 +1,15 @@
+pandas
+numpy
+faker
+kafka-python
+pyspark
+mysql-connector-python
+sqlalchemy
+pymysql
+fastapi
+uvicorn
+streamlit
+apache-airflow
+scikit-learn
+joblib
+matplotlib

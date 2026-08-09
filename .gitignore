@@ -1,0 +1,26 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+.env
+*.env
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Spark generated files
+checkpoints/
+spark-warehouse/
+
+# Generated data
+*.csv
+
+# OS files
+Thumbs.db
+.DS_Store
