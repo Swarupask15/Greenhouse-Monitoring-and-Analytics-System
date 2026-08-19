@@ -6,7 +6,7 @@ from simulator.sensor_simulator import generate_sensor_data
 
 
 # ============================================================
-# Kafka Producer
+# Kafka Producer Configuration
 # ============================================================
 
 producer = KafkaProducer(
@@ -17,26 +17,24 @@ producer = KafkaProducer(
 print("Connected to Kafka Successfully!")
 
 print("=" * 70)
-print("     GREENHOUSE CONTINUOUS REAL-TIME PRODUCER")
+print("       GREENHOUSE CONTINUOUS REAL-TIME PRODUCER")
 print("=" * 70)
 
 
 # ============================================================
-# Send data to Kafka
+# Send Sensor Data to Kafka
 # ============================================================
 
 def send_to_kafka(sensor_data):
-
     producer.send(
         "greenhouse-sensors",
         value=sensor_data
     )
-
     producer.flush()
 
 
 # ============================================================
-# Continuous Real-Time Simulation
+# Continuous Real-Time Sensor Simulation
 # ============================================================
 
 if __name__ == "__main__":
@@ -49,8 +47,10 @@ if __name__ == "__main__":
 
             count += 1
 
+            # Generate simulated sensor reading
             sensor_data = generate_sensor_data()
 
+            # Send reading to Kafka
             send_to_kafka(sensor_data)
 
             print(
@@ -70,4 +70,5 @@ if __name__ == "__main__":
     finally:
 
         producer.close()
+
         print("Kafka producer connection closed.")

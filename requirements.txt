@@ -9,7 +9,6 @@ pymysql
 fastapi
 uvicorn
 streamlit
-apache-airflow
 scikit-learn
 joblib
 matplotlib

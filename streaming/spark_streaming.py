@@ -18,12 +18,12 @@ import pymysql
 
 
 # ============================================================
-# Create Spark Session
+# GREENHOUSE REAL-TIME SPARK STREAMING
 # ============================================================
 
 spark = (
     SparkSession.builder
-    .appName("Greenhouse Streaming")
+    .appName("Greenhouse Real-Time Streaming")
     .master("local[*]")
     .config(
         "spark.jars.packages",
@@ -41,7 +41,7 @@ print("=" * 70)
 
 
 # ============================================================
-# JSON Schema
+# JSON SCHEMA
 # ============================================================
 
 schema = StructType([
@@ -56,7 +56,7 @@ schema = StructType([
 
 
 # ============================================================
-# Read Stream From Kafka
+# READ DATA FROM KAFKA
 # ============================================================
 
 kafka_df = (
@@ -65,12 +65,13 @@ kafka_df = (
     .option("kafka.bootstrap.servers", "localhost:9092")
     .option("subscribe", "greenhouse-sensors")
     .option("startingOffsets", "latest")
+    .option("failOnDataLoss", "false")
     .load()
 )
 
 
 # ============================================================
-# Convert Kafka JSON
+# CONVERT KAFKA JSON
 # ============================================================
 
 json_df = (
@@ -84,21 +85,31 @@ json_df = (
 
 
 # ============================================================
-# Remove Invalid Records
+# REMOVE INVALID RECORDS
 # ============================================================
 
-clean_df = json_df.filter(
-    col("timestamp").isNotNull()
+clean_df = (
+    json_df
+    .filter(col("timestamp").isNotNull())
+    .filter(col("zone").isNotNull())
+    .filter(col("temperature").isNotNull())
+    .filter(col("humidity").isNotNull())
+    .filter(col("co2").isNotNull())
+    .filter(col("light").isNotNull())
+    .filter(col("voc").isNotNull())
 )
 
 
 # ============================================================
-# Data Validation + Status
+# VALIDATION + STATUS
 # ============================================================
 
 validated_df = (
     clean_df
 
+    # --------------------------------------------------------
+    # TEMPERATURE
+    # --------------------------------------------------------
     .withColumn(
         "temperature_status",
         when(
@@ -108,6 +119,9 @@ validated_df = (
         ).otherwise("High/Low")
     )
 
+    # --------------------------------------------------------
+    # HUMIDITY
+    # --------------------------------------------------------
     .withColumn(
         "humidity_status",
         when(
@@ -117,6 +131,9 @@ validated_df = (
         ).otherwise("High/Low")
     )
 
+    # --------------------------------------------------------
+    # CO2
+    # --------------------------------------------------------
     .withColumn(
         "co2_status",
         when(
@@ -126,6 +143,9 @@ validated_df = (
         ).otherwise("High/Low")
     )
 
+    # --------------------------------------------------------
+    # LIGHT
+    # --------------------------------------------------------
     .withColumn(
         "light_status",
         when(
@@ -135,6 +155,9 @@ validated_df = (
         ).otherwise("High/Low")
     )
 
+    # --------------------------------------------------------
+    # VOC
+    # --------------------------------------------------------
     .withColumn(
         "voc_status",
         when(
@@ -144,6 +167,9 @@ validated_df = (
         ).otherwise("High/Low")
     )
 
+    # --------------------------------------------------------
+    # PROCESSING TIME
+    # --------------------------------------------------------
     .withColumn(
         "processing_time",
         current_timestamp()
@@ -152,15 +178,16 @@ validated_df = (
 
 
 # ============================================================
-# Display Schema
+# DISPLAY SCHEMA
 # ============================================================
 
 print("\nSchema:\n")
+
 validated_df.printSchema()
 
 
 # ============================================================
-# MySQL Configuration
+# MYSQL CONFIGURATION
 # ============================================================
 
 MYSQL_HOST = "localhost"
@@ -171,28 +198,35 @@ MYSQL_PASSWORD = "greenhouse123"
 
 
 # ============================================================
-# Write Each Spark Micro-Batch to MySQL
+# WRITE SPARK MICRO-BATCH TO MYSQL
 # ============================================================
 
 def write_to_mysql(batch_df, batch_id):
 
-    rows = batch_df.select(
-        "timestamp",
-        "zone",
-        "temperature",
-        "humidity",
-        "co2",
-        "light",
-        "voc",
-        "temperature_status",
-        "humidity_status",
-        "co2_status",
-        "processing_time",
-        "light_status",
-        "voc_status"
-    ).collect()
+    print(f"\nProcessing MySQL Batch: {batch_id}")
+
+    rows = (
+        batch_df
+        .select(
+            "timestamp",
+            "zone",
+            "temperature",
+            "humidity",
+            "co2",
+            "light",
+            "voc",
+            "temperature_status",
+            "humidity_status",
+            "co2_status",
+            "light_status",
+            "voc_status",
+            "processing_time"
+        )
+        .collect()
+    )
 
     if not rows:
+        print(f"MySQL: Batch {batch_id} is empty")
         return
 
     connection = None
@@ -223,43 +257,49 @@ def write_to_mysql(batch_df, batch_id):
             temperature_status,
             humidity_status,
             co2_status,
-            processing_time,
             light_status,
-            voc_status
+            voc_status,
+            processing_time
         )
         VALUES
         (
-            %s, %s, %s, %s, %s, %s, %s,
-            %s, %s, %s, %s, %s, %s
+            %s, %s, %s, %s, %s, %s,
+            %s, %s, %s, %s, %s, %s, %s
         )
         """
 
         data = []
 
         for row in rows:
-            data.append((
-                row["timestamp"],
-                row["zone"],
-                row["temperature"],
-                row["humidity"],
-                row["co2"],
-                row["light"],
-                row["voc"],
-                row["temperature_status"],
-                row["humidity_status"],
-                row["co2_status"],
-                row["processing_time"],
-                row["light_status"],
-                row["voc_status"]
-            ))
 
-        cursor.executemany(insert_query, data)
+            data.append(
+                (
+                    row["timestamp"],
+                    row["zone"],
+                    row["temperature"],
+                    row["humidity"],
+                    row["co2"],
+                    row["light"],
+                    row["voc"],
+                    row["temperature_status"],
+                    row["humidity_status"],
+                    row["co2_status"],
+                    row["light_status"],
+                    row["voc_status"],
+                    row["processing_time"]
+                )
+            )
+
+        cursor.executemany(
+            insert_query,
+            data
+        )
 
         connection.commit()
 
         print(
             f"MySQL: Batch {batch_id} inserted "
-            f"{len(data)} records"
+            f"{len(data)} records successfully"
         )
 
     except Exception as e:
@@ -278,7 +318,7 @@ def write_to_mysql(batch_df, batch_id):
 
 
 # ============================================================
-# PySpark -> MySQL
+# PYSPARK -> MYSQL
 # ============================================================
 
 mysql_query = (
@@ -295,13 +335,15 @@ mysql_query = (
 
 
 # ============================================================
-# PySpark -> Kafka
+# PYSPARK -> KAFKA
 # ============================================================
 
 kafka_output = (
     validated_df
     .select(
-        to_json(struct("*")).alias("value")
+        to_json(
+            struct("*")
+        ).alias("value")
     )
 )
 
@@ -328,23 +370,28 @@ kafka_query = (
 
 
 # ============================================================
-# Streaming Started
+# STREAMING STARTED
 # ============================================================
 
 print("\n==============================================")
 print(" PySpark -> Kafka Processing Started")
+print(" Input Topic : greenhouse-sensors")
 print(" Output Topic: greenhouse-processed")
 print("==============================================")
+
 
 print("\n==============================================")
 print(" PySpark -> MySQL Processing Started")
 print(" Database: greenhouse_db")
-print(" Table: sensor_readings")
+print(" Table   : sensor_readings")
 print("==============================================\n")
 
 
+print("Waiting for real-time sensor data...")
+
+
 # ============================================================
-# Keep Streaming Alive
+# KEEP STREAMING ALIVE
 # ============================================================
 
 spark.streams.awaitAnyTermination()
